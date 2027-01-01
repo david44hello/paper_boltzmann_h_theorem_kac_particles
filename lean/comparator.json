@@ -1,0 +1,26 @@
+{
+  "challenge_module": "RegistryChallenge",
+  "solution_module": "RegistrySolution",
+  "definition_names": [],
+  "theorem_names": [
+    "Kinetic.entropy_balance",
+    "Kinetic.boltzmann_chain_rule",
+    "Kinetic.boltzmann_sharp",
+    "Kinetic.Transport.metric_theorem",
+    "Kinetic.landau_complete",
+    "Kinetic.conservation_laws",
+    "Kinetic.stability_result",
+    "Kinetic.grazing_result",
+    "Kinetic.steady_solutions",
+    "Kinetic.radial_conservation",
+    "Kinetic.equilibrium_result",
+    "Kinetic.all_times_result",
+    "Kinetic.unique_result"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "enable_nanoda": true
+}

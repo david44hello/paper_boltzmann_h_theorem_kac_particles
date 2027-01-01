@@ -1,0 +1,48 @@
+paper_claim	paper_section	lean_declaration	scope_class	scope_notes	comparator
+Theorem 1.2 (thm:main)	Section 1	Kinetic.entropy_balance	PROVED	H-theorem with equality for all H-solutions of the soft Boltzmann equation and of the Landau equation.	yes
+Theorem 1.3 (thm:relax)	Section 1		NOT PROVED	Not proved yet in Lean.	no
+Theorem 1.4 (thm:limit)	Section 1		NOT PROVED	Not proved yet in Lean.	no
+Theorem 1.5 (thm:chaos)	Section 1		NOT PROVED	Not proved yet in Lean.	no
+Theorem 1.6 (thm:landau)	Section 1		NOT PROVED	Not proved yet in Lean.	no
+Theorem 1.7 (thm:hard)	Section 1		NOT PROVED	Not proved yet in Lean.	no
+Theorem 1.8 (thm:rate)	Section 1		NOT PROVED	Not proved yet in Lean.	no
+Theorem 1.9 (thm:nocut)	Section 1		NOT PROVED	Not proved yet in Lean.	no
+Corollary 1.10 (cor:cases)	Section 1		NOT PROVED	Not proved yet in Lean.	no
+Lemma 2.1 (lem:angles)	Section 2	Kinetic.AngularMixture.law; Kinetic.AngularMixture.moment	PARTIAL	Both formulas are proved with a measure on the angle and an orthogonal frame. The printed form as a measure on the group of rotations is not.	no
+Theorem 3.2 (thm:chain)	Section 3	Kinetic.boltzmann_chain_rule	PROVED	Chain rule for the entropy along curves of finite action.	yes
+Proposition 3.3 (prop:one)	Section 3	Kinetic.rotation_dissipation; Kinetic.rotation_motion; Kinetic.rotation_action	PROVED	All three estimates.	no
+Lemma 3.4 (lem:cfixed)	Section 3	Kinetic.fixed_entropy_curve	PROVED	For the lifted current, with absolute convergence.	no
+Theorem 3.5 (thm:slope)	Section 3	Kinetic.boltzmann_sharp	PROVED	Sharp inequality between entropy, action and production, with the case of equality.	yes
+Proposition 3.6 (prop:speed)	Section 3	Kinetic.Transport.dominates; Kinetic.Transport.realizes	PROVED FROM CITED	Given the same two published theorems as Theorem 3.7.	no
+Theorem 3.7 (thm:metric)	Section 3	Kinetic.Transport.metric_theorem	PROVED FROM CITED	Curves of maximal slope. Given two published theorems as hypotheses: the metric derivative (Ambrosio, Gigli and Savare, Theorem 1.1.2) and the lower semicontinuity theorem of Reshetnyak (Ambrosio, Fusco and Pallara, Theorem 2.38).	yes
+Theorem 4.1 (thm:landauU)	Section 4	Kinetic.landau_complete	PROVED	Chain rule and sharp inequality for the Landau equation.	yes
+Proposition 4.2 (prop:Lone)	Section 4	Kinetic.axis_preservation; Kinetic.axis_motion; Kinetic.landau_action_smoothing	PROVED	All three estimates.	no
+Corollary 5.1 (cor:cons)	Section 5	Kinetic.conservation_laws	PROVED	Conservation of mass, momentum and energy for all H-solutions.	yes
+Corollary 5.2 (cor:stability)	Section 5	Kinetic.stability_result	PROVED	Strong stability of H-solutions when the initial entropies converge.	yes
+Corollary 5.3 (cor:grazing)	Section 5	Kinetic.grazing_result	PROVED	Strong convergence to the Landau equation in the grazing limit.	yes
+Corollary 5.4 (cor:steady)	Section 5	Kinetic.steady_solutions	PROVED	Steady H-solutions are zero or Maxwellian.	yes
+Corollary 5.5 (cor:radial)	Section 5	Kinetic.radial_conservation	PROVED FROM CITED	Radial homogeneous solutions. Given one earlier theorem as a hypothesis: conservation of mass (Matter.MassConservation).	yes
+Theorem 6.1 (thm:equi)	Section 6	Kinetic.equilibrium_result	PROVED	Trend to equilibrium in the weighted norm, only finite energy and entropy.	yes
+Proposition 6.2 (prop:tight)	Section 6		NOT PROVED	Not proved as printed. The uniform smallness of the energy tails for all times is proved with another test function (Tail.Settled.tight), without the printed rate. Theorem 6.1 uses only that.	no
+Lemma 6.3 (lem:onecoll)	Section 6		NOT PROVED	Not proved as printed. Another test function is used (Tail.level_bounds).	no
+Lemma 6.4 (lem:level)	Section 6		NOT PROVED	Not proved as printed. Another test function is used, in integrated form (Tail.descent).	no
+Proposition 6.5 (prop:scales)	Section 6	Kinetic.scale_control; Kinetic.Tail.Settled.scales	PROVED	Both parts, both equations.	no
+Corollary 6.6 (cor:alltimes)	Section 6	Kinetic.all_times_result	PROVED	Stability uniformly for all times, for one kernel and in the grazing limit.	yes
+Theorem 7.1 (thm:unique)	Section 7	Kinetic.unique_result	PROVED	Uniqueness beside a smooth solution, with the bound for the relative entropy.	yes
+Theorem 7.2 (thm:uniqueb)	Section 7		NOT PROVED	Not proved yet in Lean.	no
+Proposition 7.3 (prop:short)	Section 7		NOT PROVED	Not proved yet in Lean.	no
+Lemma 8.1 (lem:entropy)	Section 8		NOT PROVED	Not proved yet in Lean.	no
+Proposition 10.1 (prop:lsc)	Section 10		NOT PROVED	Not proved yet in Lean.	no
+Proposition 11.1 (prop:cont)	Section 11		NOT PROVED	Not proved yet in Lean.	no
+Lemma 11.2 (lem:good)	Section 11		NOT PROVED	Not proved yet in Lean.	no
+Proposition 11.3 (prop:super)	Section 11		NOT PROVED	Not proved yet in Lean.	no
+Lemma 12.1 (lem:fixedN)	Section 12		NOT PROVED	Not proved yet in Lean.	no
+Lemma 13.1 (lem:facts)	Section 13		NOT PROVED	Not proved yet in Lean.	no
+Proposition 13.2 (prop:onehard)	Section 13		NOT PROVED	Not proved yet in Lean.	no
+Proposition 13.3 (prop:hardequi)	Section 13		NOT PROVED	Not proved yet in Lean.	no
+Lemma 13.4 (lem:large)	Section 13		NOT PROVED	Not proved yet in Lean.	no
+Proposition 13.5 (prop:rate)	Section 13		NOT PROVED	Not proved yet in Lean.	no
+Lemma 13.6 (lem:three)	Section 13		NOT PROVED	Not proved yet in Lean.	no
+Proposition 13.7 (prop:uniformT)	Section 13		NOT PROVED	Not proved yet in Lean.	no
+Lemma 14.1 (lem:pmom)	Section 14		NOT PROVED	Not proved yet in Lean.	no
+Lemma 14.2 (lem:deriv)	Section 14		NOT PROVED	Not proved yet in Lean.	no
