@@ -4,9 +4,17 @@
   "definition_names": [],
   "theorem_names": [
     "Kinetic.entropy_balance",
+    "Kinetic.relaxation_theorem",
+    "Kinetic.limit_theorem",
+    "Kinetic.chaos_theorem",
+    "Kinetic.landau_theorem",
+    "Kinetic.hard_theorem",
+    "Kinetic.rate_theorem",
+    "Kinetic.nocut_theorem",
+    "Kinetic.cases_corollary",
     "Kinetic.boltzmann_chain_rule",
     "Kinetic.boltzmann_sharp",
-    "Kinetic.Transport.metric_theorem",
+    "Kinetic.Transport.metric_theorem_free",
     "Kinetic.landau_complete",
     "Kinetic.conservation_laws",
     "Kinetic.stability_result",
@@ -15,7 +23,8 @@
     "Kinetic.radial_conservation",
     "Kinetic.equilibrium_result",
     "Kinetic.all_times_result",
-    "Kinetic.unique_result"
+    "Kinetic.unique_result",
+    "Kinetic.growing_result"
   ],
   "permitted_axioms": [
     "propext",

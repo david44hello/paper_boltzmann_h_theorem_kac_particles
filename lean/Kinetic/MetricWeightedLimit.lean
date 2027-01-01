@@ -1,6 +1,5 @@
 module
 -- Copyright (C) Dave Goel 2026--now. See LICENSE.
-public import Kinetic.Statement
 public import Kinetic.MetricWeights
 
 @[expose] public section
@@ -10,6 +9,10 @@ open scoped ENNReal Topology NNReal
 namespace Kinetic
 
 namespace Transport
+
+def Converges (a : ℕ → Collision → ℝ) (A : Collision → ℝ) : Prop :=
+  ∀ F : Collision → ℝ, Continuous F → (∃ C : ℝ, ∀ z, |F z| ≤ C) →
+    Tendsto (fun n => ∫ z, F z * a n z ∂collisionLaw) atTop (𝓝 (∫ z, F z * A z ∂collisionLaw))
 
 variable {γ E : ℝ} {b : ℝ → ℝ} {φ u : Density} {x : ℕ → Density}
     {hx : ∀ n, InBall E (x n)} {h : InBall E u}

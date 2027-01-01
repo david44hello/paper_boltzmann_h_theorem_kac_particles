@@ -245,6 +245,14 @@ open MeasureTheory Filter Set
 open scoped ENNReal Topology NNReal
 namespace Kinetic
 
+abbrev State (N : ℕ) := Fin N → Vel
+
+abbrev Law (N : ℕ) := State N → ℝ
+
+abbrev Ensemble := ∀ N : ℕ, ℝ → Law N
+
+abbrev Rates := ℕ → Kernel
+
 abbrev Distribution := Measure Vel
 
 def maxwellian (m : ℝ) (u : Vel) (θ : ℝ) : Density :=
@@ -255,22 +263,125 @@ def associated (f : Density) : Density :=
   let u := (m⁻¹) • momentum f
   maxwellian m u ((energy f / m - ‖u‖^2) / 3)
 
+def ProbState (f : Density) : Prop := Admissible f ∧ mass f = 1 ∧ EntropyFinite f
+
 def densityLaw (f : Density) : Distribution := volume.withDensity fun v => ENNReal.ofReal (f v)
+
+def tensor (f : Density) (N : ℕ) : Law N := fun V => ∏ i, f (V i)
+
+def empirical {N : ℕ} (V : State N) : Distribution :=
+  (N : ℝ≥0∞)⁻¹ • ∑ i, Measure.dirac (V i)
 
 /-- Convergence against bounded continuous velocity tests. -/
 def Narrow (μ : ℕ → Distribution) (ν : Distribution) : Prop :=
   ∀ φ : Vel → ℝ, Continuous φ → (∃ C, ∀ x, |φ x| ≤ C) →
     Tendsto (fun n => ∫ x, φ x ∂μ n) atTop (𝓝 (∫ x, φ x ∂ν))
 
+def LawTest (Φ : Distribution → ℝ) : Prop :=
+  (∃ C, ∀ m, |Φ m| ≤ C) ∧
+  ∀ μ ν, (∀ n, IsProbabilityMeasure (μ n)) → IsProbabilityMeasure ν → Narrow μ ν →
+    Tendsto (fun n => Φ (μ n)) atTop (𝓝 (Φ ν))
+
+def microscopic {N : ℕ} (P : Law N) (Φ : Distribution → ℝ) : ℝ :=
+  ∫ V : State N, P V * Φ (empirical V)
+
+def stochasticTest {Ω : Type} [MeasurableSpace Ω] (μ : Measure Ω)
+    (p : Ω → Density) (Φ : Distribution → ℝ) : ℝ :=
+  ∫ ω, Φ (densityLaw (p ω)) ∂μ
+
+def entropyN {N : ℕ} (P : Law N) : ℝ :=
+  (∫ V, P V * Real.log (P V)) / N
+
 def relativePoint (x y : ℝ) : ℝ≥0∞ :=
   if y = 0 then if x = 0 then 0 else ⊤
   else ENNReal.ofReal (y * InformationTheory.klFun (x/y))
+
+def relativeN {N : ℕ} (P : Law N) (g : Density) : ℝ≥0∞ :=
+  (∫⁻ V, relativePoint (P V) (tensor g N V)) / N
+
+def jumpState {N : ℕ} (i j : Fin N) (V : State N) (σ : Direction) : State N :=
+  let c := (1/2 : ℝ) • (V i + V j)
+  let d := (‖V i - V j‖ / 2) • σ.val
+  Function.update (Function.update V i (c+d)) j (c-d)
+
+def generator {N : ℕ} (B : Kernel) (P : Law N) (V : State N) : ℝ :=
+  (∑ i : Fin N, ∑ j : Fin N, if i < j then
+    ∫ σ, B (V i - V j) σ * (P (jumpState i j V σ) - P V) ∂sphereLaw
+    else 0) / ((N : ℝ) - 1)
+
+def productionN {N : ℕ} (B : Kernel) (P : Law N) : ℝ≥0∞ :=
+  if h : 2 ≤ N then
+    let i : Fin N := ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_two h⟩
+    let j : Fin N := ⟨1, Nat.lt_of_lt_of_le Nat.one_lt_two h⟩
+    (∫⁻ V : State N, ∫⁻ σ, diss (B (V i - V j) σ) (P (jumpState i j V σ)) (P V)
+      ∂sphereLaw) / 4
+  else 0
+
+def SymmetricProb {N : ℕ} (P : Law N) : Prop :=
+  Measurable P ∧ (∀ V, 0 ≤ P V) ∧ Integrable P ∧ (∫ V, P V) = 1 ∧
+  ∀ σ : Equiv.Perm (Fin N), ∀ᵐ V, P (V ∘ σ) = P V
+
+def energyN {N : ℕ} (P : Law N) : ℝ :=
+  (∫ V, (∑ i, ‖V i‖^2) * P V) / N
+
+def Initial (f₀ : Density) (P : Ensemble) : Prop :=
+  ProbState f₀ ∧
+  (∀ N ≥ 2, SymmetricProb (P N 0) ∧
+    Integrable (fun V => (∑ i, ‖V i‖^2) * P N 0 V) ∧
+    Integrable (fun V => P N 0 V * Real.log (P N 0 V))) ∧
+  (∀ Φ, LawTest Φ → Tendsto (fun N => microscopic (P N 0) Φ) atTop
+    (𝓝 (Φ (densityLaw f₀)))) ∧
+  Tendsto (fun N => energyN (P N 0)) atTop (𝓝 (energy f₀)) ∧
+  Tendsto (fun N => entropyN (P N 0)) atTop (𝓝 (entropy f₀))
+
+def MasterAt {N : ℕ} (B : Kernel) (P : ℝ → Law N) : Prop :=
+  Measurable (Function.uncurry P) ∧
+  ∀ t ≥ 0, SymmetricProb (P t) ∧
+    (∀ᵐ V : State N, ∀ᵐ s ∂volume.restrict (Ioc 0 t), ∀ i j : Fin N, i < j →
+      Integrable (fun σ => B (V i - V j) σ * (P s (jumpState i j V σ) - P s V)) sphereLaw) ∧
+    ∀ᵐ V : State N, IntegrableOn (fun s => generator B (P s) V) (Ioc 0 t) ∧
+      P t V - P 0 V = ∫ s in Ioc 0 t, generator B (P s) V
+
+def Master (R : Rates) (P : Ensemble) : Prop :=
+  ∀ N ≥ 2, MasterAt (R N) (P N)
+
+def FiniteN {N : ℕ} (P : Law N) : Prop :=
+  Integrable (fun V => (∑ i, ‖V i‖^2) * P V) ∧
+  Integrable (fun V => P V * Real.log (P V))
+
+def ApproxEvolution {N : ℕ} (R : ℝ≥0∞ → Kernel) (P : ℝ → Law N) : Prop :=
+  (∀ t ≥ 0, SymmetricProb (P t)) ∧
+  ∃ U : ℝ → ℝ → Law N,
+    (∀ r > 0, U r 0 =ᵐ[volume] P 0 ∧ MasterAt (R (ENNReal.ofReal r)) (U r)) ∧
+    ∀ t ≥ 0, Tendsto (fun r => ∫ V, |U r t V - P t V|) atTop (𝓝 0)
+
+def Evolution (R : ℝ≥0∞ → Kernel) (n : ℕ → ℝ≥0∞) (P : Ensemble) : Prop :=
+  ∀ N ≥ 2, if n N = ⊤ then ApproxEvolution R (P N) else MasterAt (R (n N)) (P N)
+
+def Levels (n : ℕ → ℝ≥0∞) : Prop :=
+  (∀ N ≥ 2, 0 < n N) ∧ Tendsto n atTop (𝓝 ⊤)
+
+def cutoff (γ : ℝ) (b : ℝ → ℝ) (r : ℝ≥0∞) : Kernel :=
+  if r = ⊤ then power γ b else
+    fun k σ => min (‖k‖ ^ γ) r.toReal * min (max 0 (b (angle k σ))) r.toReal
+
+def hardCut (γ : ℝ) (b : ℝ → ℝ) (r : ℝ≥0∞) : Kernel :=
+  if r = ⊤ then power γ b else
+    fun k σ => ‖k‖ ^ γ * min (max 0 (b (angle k σ))) r.toReal
 
 def grazes (b : ℕ → ℝ → ℝ) : Prop :=
   (∀ n, Measurable (b n) ∧ ∀ θ, 0 ≤ b n θ) ∧
   Tendsto (fun n => angularMoment (b n) 2) atTop (𝓝 16) ∧
   ∀ θ₀ > (0 : ℝ), Tendsto (fun n => ∫⁻ θ in Ioo θ₀ Real.pi,
     ENNReal.ofReal (b n θ * Real.sin θ / 2)) atTop (𝓝 0)
+
+def marginal {N : ℕ} (j : ℕ) (P : Law N) : Measure (State j) :=
+  if h : j ≤ N then
+    Measure.map (fun V : State N => fun i : Fin j => V (Fin.castLE h i))
+      (volume.withDensity (fun V => ENNReal.ofReal (P V))) else 0
+
+def marginalDist {N : ℕ} (j : ℕ) (P : Law N) (g : Density) : ℝ :=
+  ∫ W : State j, |((marginal j P).rnDeriv volume W).toReal - tensor g j W|
 
 end Kinetic
 end
@@ -280,17 +391,143 @@ open MeasureTheory Filter Set
 open scoped ENNReal Topology NNReal
 namespace Kinetic
 
+abbrev SolClass := Path → Prop
+
 abbrev Dissipation := Density → ℝ≥0∞
 
 def fromData (f₀ : Density) (f : Path) : Prop := f 0 =ᵐ[volume] f₀
+
+def globalB (B : Kernel) (f₀ : Density) : SolClass := fun f =>
+  fromData f₀ f ∧ ∀ T > 0, HSolB B f T
+
+def globalL (γ : ℝ) (f₀ : Density) : SolClass := fun f =>
+  fromData f₀ f ∧ ∀ T > 0, HSolL γ f T
+
+def conservativeWeak (B : Kernel) (f₀ : Density) : SolClass := fun f =>
+  fromData f₀ f ∧ Measurable (Function.uncurry f) ∧
+  (∀ t ≥ 0, Admissible (f t) ∧ mass (f t) = 1 ∧
+    momentum (f t) = momentum f₀ ∧ energy (f t) = energy f₀) ∧
+  (∀ φ : Vel → ℝ, Continuous φ → (∃ C, ∀ x, |φ x| ≤ C) →
+    ContinuousOn (fun t => ∫ v, φ v * f t v) (Ici 0)) ∧
+  ∀ T > 0, ContinuityB f (naturalFlux B f) T
+
+def hardIntegrand (B : Kernel) (g : Density) (v : Vel) (p : Vel × Direction) : ℝ :=
+  let k := v - p.1
+  let c := (1 / 2 : ℝ) • (v + p.1)
+  B k p.2 * (pairValue g c (‖k‖ • p.2.val) - g v * g p.1)
+
+def hardQ (B : Kernel) (g : Density) (v : Vel) : ℝ :=
+  ∫ p, hardIntegrand B g v p ∂(volume.prod sphereLaw)
+
+def conservative (B : Kernel) (f₀ : Density) : SolClass := fun f =>
+  fromData f₀ f ∧ Measurable (Function.uncurry f) ∧
+  (∀ t ≥ 0, Admissible (f t) ∧ mass (f t) = 1 ∧ energy (f t) ≤ energy f₀ ∧
+    (∀ᵐ v, Integrable (hardIntegrand B (f t) v) (volume.prod sphereLaw)) ∧
+    Tendsto (fun s => ∫ v, |f s v - f t v|) (𝓝[Ici 0] t) (𝓝 0)) ∧
+  ∀ t ≥ 0, ∀ᵐ v, IntegrableOn (fun s => hardQ B (f s) v) (Ioc 0 t) ∧
+    f t v - f 0 v = ∫ s in Ioc 0 t, hardQ B (f s) v
+
+def noncutoff (γ : ℝ) (b : ℝ → ℝ) (f₀ : Density) : SolClass := fun f =>
+  conservativeWeak (power γ b) f₀ f ∧
+  (∀ T > 0, Balance f (productionB (power γ b) ∘ f) T) ∧
+  (0 < γ → ∀ q : ℕ, ∀ s t, 0 < s → s < t →
+    (∫⁻ τ in Ioc s t, ∫⁻ v, ENNReal.ofReal (‖v‖^q * f τ v)) < ⊤)
+
+def timeSet (T : ℝ≥0∞) : Set ℝ := {t | 0 ≤ t ∧ ENNReal.ofReal t ≤ T}
+
+def UniqueThrough (S : SolClass) (T : ℝ≥0∞) : Prop :=
+  ∀ f, S f → ∀ g, S g → ∀ t ∈ timeSet T, f t =ᵐ[volume] g t
+
+def Chaos (P : Ensemble) (f : Path) (T : ℝ≥0∞) : Prop :=
+  (∀ N ≥ 2, ∀ t ∈ timeSet T, FiniteN (P N t)) ∧
+  (∀ t ∈ timeSet T, EntropyFinite (f t)) ∧
+  (∀ j : ℕ, 0 < j → ∀ N ≥ j, 2 ≤ N → ∀ t ∈ timeSet T,
+    marginal j (P N t) ≪ volume ∧ Integrable (fun W =>
+      |((marginal j (P N t)).rnDeriv volume W).toReal - tensor (f t) j W|)) ∧
+  ∀ j : ℕ, 0 < j → TendstoUniformlyOn
+    (fun N t => |entropyN (P N t) - entropy (f t)| + marginalDist j (P N t) (f t))
+    (fun _ => 0) atTop (timeSet T)
+
+def Propagates (S : SolClass) (P : Ensemble) : Prop :=
+  ∀ T : ℝ≥0∞, 0 < T → UniqueThrough S T → ∀ f, S f → Chaos P f T
+
+/-- Real representatives are used only outside the null sets of infinite production. -/
+def ProductionLimit (P : Ensemble) (R : Rates) (p : ℕ → ℕ) (d : ℝ → ℝ≥0∞) : Prop :=
+  AEMeasurable d (volume.restrict (Ici 0)) ∧
+  (∀ᶠ n in atTop, AEMeasurable (fun t => productionN (R (p n)) (P (p n) t))
+    (volume.restrict (Ici 0))) ∧
+  (∫⁻ t in Ici (0 : ℝ), d t) < ⊤ ∧
+  (∀ᶠ n in atTop, (∫⁻ t in Ici (0 : ℝ), productionN (R (p n)) (P (p n) t)) < ⊤) ∧
+  Tendsto (fun n => ∫⁻ t in Ici (0 : ℝ),
+    ENNReal.ofReal |(productionN (R (p n)) (P (p n) t)).toReal - (d t).toReal|)
+    atTop (𝓝 0)
+
+def RandomLimit (S : SolClass) (D : Dissipation) (R : Rates) (P : Ensemble)
+    (p : ℕ → ℕ) : Prop :=
+  ∃ (Ω : Type) (_m : MeasurableSpace Ω) (μ : Measure Ω) (f : Ω → Path),
+    IsProbabilityMeasure μ ∧ (∀ᵐ ω ∂μ, S (f ω)) ∧
+    Measurable (fun q : Ω × ℝ × Vel => f q.1 q.2.1 q.2.2) ∧
+    (∀ N ≥ 2, ∀ t ≥ 0, FiniteN (P N t)) ∧
+    (∀ t ≥ 0, (∀ᵐ ω ∂μ, EntropyFinite (f ω t)) ∧
+      AEMeasurable (fun ω => D (f ω t)) μ ∧ Integrable (fun ω => entropy (f ω t)) μ ∧ ∀ Φ, LawTest Φ →
+      Integrable (fun ω => Φ (densityLaw (f ω t))) μ ∧
+      Tendsto (fun n => microscopic (P (p n) t) Φ) atTop
+        (𝓝 (stochasticTest μ (fun ω => f ω t) Φ))) ∧
+    TendstoUniformlyOn (fun n t => entropyN (P (p n) t))
+      (fun t => ∫ ω, entropy (f ω t) ∂μ) atTop (Ici 0) ∧
+    ProductionLimit P R p (fun t => ∫⁻ ω, D (f ω t) ∂μ)
+
+def NoLoss (S : SolClass) (D : Dissipation) (R : Rates) (P : Ensemble) : Prop :=
+  ∀ N : ℕ → ℕ, Tendsto N atTop atTop → ∃ p : ℕ → ℕ, StrictMono p ∧
+    RandomLimit S D R P (N ∘ p)
+
+def Near (f₀ : Density) (P : Ensemble) (N : ℕ) (t ε : ℝ) : Prop :=
+  relativeN (P N t) (associated f₀) ≤ ENNReal.ofReal ε ∧
+    ∀ j ≤ N, marginalDist j (P N t) (associated f₀) ≤ 2 * Real.sqrt (j * ε)
+
+def Truncation (n : ℕ → ℝ) : Prop := (∀ i ≥ 2, 0 < n i) ∧ Tendsto n atTop atTop
+
+def Soft (γ : ℝ) (b : ℝ → ℝ) (f₀ : Density) : Prop :=
+  -4 ≤ γ ∧ γ < 0 ∧ Angular b ∧ 0 < angularMoment b 2 ∧ ProbState f₀
+
+/-- The cutoff thresholds may depend on the initial sequence, but the time may not. -/
+def Relaxes (R : ℝ≥0∞ → Kernel) (f₀ : Density) : Prop :=
+  ∀ ε > 0, ∃ T ≥ (0:ℝ), ∀ A : ∀ N, Law N,
+    ∃ N₀ : ℕ, ∃ r₀ : ℝ, ∀ P n, Initial f₀ P → (∀ N, P N 0 = A N) →
+      Levels n → Evolution R n P →
+        ∀ N ≥ N₀, ENNReal.ofReal r₀ ≤ n N → ∀ t ≥ T, Near f₀ P N t ε
+
+def FixedRelaxation (R : Rates) (f₀ : Density) (T ε : ℝ) : Prop :=
+  ∀ P, Initial f₀ P → Master R P →
+    ∃ N₀ : ℕ, ∀ N ≥ N₀, ∀ t ≥ T, relativeN (P N t) (associated f₀) ≤ ENNReal.ofReal ε
+
+def SoftLimit : Prop :=
+  ∀ γ b f₀, Soft γ b f₀ → ∀ n, Levels n → ∀ P, Initial f₀ P →
+    Evolution (cutoff γ b) n P →
+    NoLoss (globalB (power γ b) f₀) (productionB (power γ b)) (fun N => cutoff γ b (n N)) P
+
+def SoftChaos : Prop :=
+  ∀ γ b f₀, Soft γ b f₀ → ∀ n, Levels n → ∀ P, Initial f₀ P →
+    Evolution (cutoff γ b) n P → Propagates (globalB (power γ b) f₀) P
+
+def SoftRelaxation : Prop := ∀ γ b f₀, Soft γ b f₀ → Relaxes (cutoff γ b) f₀
+
+def GrazingParticles : Prop :=
+  ∀ γ : ℝ, -4 ≤ γ → γ < 0 → ∀ f₀, ProbState f₀ →
+  ∀ ε > 0, ∃ T ≥ (0 : ℝ), ∀ n, Truncation n → ∀ b, grazes b →
+  (∀ N, ∃ C, ∀ θ, b N θ ≤ C) →
+  let R : Rates := fun N k σ => min (‖k‖ ^ γ) (n N) * b N (angle k σ)
+  ∀ P, Initial f₀ P → Master R P →
+    NoLoss (globalL γ f₀) (productionL γ) R P ∧ Propagates (globalL γ f₀) P ∧
+    ∃ N₀ : ℕ, ∀ N ≥ N₀, ∀ t ≥ T, Near f₀ P N t ε
 
 end Kinetic
 end
 
 section
+namespace Matter
 open MeasureTheory Filter Set
 open scoped ENNReal Topology RealInnerProductSpace
-namespace Matter
 
 abbrev V := EuclideanSpace ℝ (Fin 3)
 
@@ -490,6 +727,83 @@ open MeasureTheory Filter Set
 open scoped ENNReal Topology NNReal
 namespace Kinetic
 
+def Hard (γ : ℝ) (b : ℝ → ℝ) : Prop :=
+  0 ≤ γ ∧ γ ≤ 1 ∧ Angular b ∧ 0 < angularMoment b 2 ∧ angularMoment b 0 < ⊤
+
+def HasGaussianFloor (g : Density) : Prop :=
+  ∃ c > (0:ℝ), ∃ C > (0:ℝ), ∀ᵐ v : Vel, c * Real.exp (-C*‖v‖^2) ≤ g v
+
+def PositiveContinuous (b : ℝ → ℝ) : Prop :=
+  ContinuousOn b (Icc 0 Real.pi) ∧ ∀ θ ∈ Icc 0 Real.pi, 0 < b θ
+
+def StrongRelative (P : Ensemble) (f : Path) (t₀ : ℝ) : Prop :=
+  ∀ ε > (0:ℝ), ∀ᶠ N in atTop, ∀ t ≥ t₀,
+    relativeN (P N t) (f t) ≤ ENNReal.ofReal ε
+
+/-- A conservative solution exists, and the systems of particles converge to each conservative solution. (By Lemma 13.1
+there is only one, and its energy is constant.) -/
+def HardChaos : Prop :=
+  ∀ γ b, Hard γ b → ∀ f₀ P, Initial f₀ P → Master (fun _ => power γ b) P →
+  (∃ f, conservative (power γ b) f₀ f) ∧ ∀ f, conservative (power γ b) f₀ f →
+    Chaos P f ⊤ ∧ ProductionLimit P (fun _ => power γ b) id (productionB (power γ b) ∘ f) ∧
+    (PositiveContinuous b → (∀ t₀ > 0, StrongRelative P f t₀) ∧
+      (HasGaussianFloor f₀ → StrongRelative P f 0))
+
+def BoundedData (E H : ℝ) (f : Density) : Prop :=
+  ProbState f ∧ energy f ≤ E ∧ entropy f ≤ H
+
+def HardRelaxation : Prop :=
+  ∀ γ b, Hard γ b →
+    (∀ f₀, ProbState f₀ → ∀ ε > 0, ∃ T ≥ 0, FixedRelaxation (fun _ => power γ b) f₀ T ε) ∧
+    (0 < γ → ∀ E H, ∀ ε > 0, ∃ T ≥ 0, ∀ f₀, BoundedData E H f₀ →
+      FixedRelaxation (fun _ => power γ b) f₀ T ε)
+
+def TwoSided (b : ℝ → ℝ) : Prop :=
+  Measurable b ∧ ∃ c > (0:ℝ), ∃ C > (0:ℝ), ∀ θ ∈ Ioo 0 Real.pi, c ≤ b θ ∧ b θ ≤ C
+
+def ExponentialRelaxation : Prop :=
+  ∀ γ : ℝ, 0 < γ → γ ≤ 1 → ∀ b, TwoSided b → ∀ E H,
+  ∃ C > (0:ℝ), ∃ c > (0:ℝ), ∃ K > (0:ℝ), ∀ f₀, BoundedData E H f₀ →
+    (∀ P, Initial f₀ P → Master (fun _ => power γ b) P →
+      ∃ δ : ℕ → ℝ, Tendsto δ atTop (𝓝 0) ∧ (∀ N, 0 ≤ δ N) ∧ ∀ N ≥ 2, ∀ t ≥ 0,
+        relativeN (P N t) (associated f₀) ≤ ENNReal.ofReal (C * Real.exp (-c*t) + δ N)) ∧
+    ∀ ε > 0, FixedRelaxation (fun _ => power γ b) f₀
+      (K * (1 + max 0 (Real.log (1/ε)))) ε
+
+def WeakSingularity (b : ℝ → ℝ) : Prop :=
+  ∃ κ : ℝ, 0 ≤ κ ∧ κ < 2 ∧ angularMoment b κ < ⊤
+
+def HeydeckerKernel (b : ℝ → ℝ) : Prop :=
+  ConvexOn ℝ (Ioo (-1:ℝ) 1) (fun x => b (Real.arccos x) * Real.sin (Real.arccos x)) ∧
+  ∃ ν : ℝ, 0 < ν ∧ ν < 1 ∧ ∃ c > (0:ℝ),
+    Tendsto (fun θ : ℝ => b θ * θ ^ (2 + ν)) (𝓝[>] 0) (𝓝 c)
+
+def HighMoment (q : ℝ) (g : Density) : Prop := Integrable (fun v => ‖v‖ ^ q * g v)
+
+def NoncutoffLimit : Prop :=
+  ∀ γ : ℝ, 0 ≤ γ → γ ≤ 1 → ∀ b, Angular b → 0 < angularMoment b 2 →
+    WeakSingularity b →
+    (∀ f₀, ProbState f₀ → Relaxes (hardCut γ b) f₀) ∧
+    (0 < γ → ∀ E H, ∀ ε > 0, ∃ T ≥ (0:ℝ), ∀ f₀, BoundedData E H f₀ →
+      ∀ A : ∀ N, Law N, ∃ N₀ : ℕ, ∃ r₀ : ℝ, ∀ P n, Initial f₀ P →
+        (∀ N, P N 0 = A N) → Levels n → Evolution (hardCut γ b) n P →
+        ∀ N ≥ N₀, ENNReal.ofReal r₀ ≤ n N → ∀ t ≥ T, Near f₀ P N t ε) ∧
+    ∃ q ≥ (2:ℝ), ∀ f₀ n P, Levels n → Initial f₀ P →
+      Evolution (hardCut γ b) n P →
+      let S := noncutoff γ b f₀
+      NoLoss S (productionB (power γ b)) (fun N => hardCut γ b (n N)) P ∧
+      Propagates S P ∧
+      ((γ = 0 ∨ (0 < γ ∧ HeydeckerKernel b ∧ HighMoment q f₀)) →
+        UniqueThrough S ⊤ ∧ ∀ f, S f → Chaos P f ⊤)
+
+end Kinetic
+end
+
+section
+open MeasureTheory Filter Set
+open scoped ENNReal Topology NNReal
+namespace Kinetic
+
 abbrev Covector := Vel →L[ℝ] ℝ
 
 abbrev Hessian := Vel →L[ℝ] Covector
@@ -563,6 +877,92 @@ def WeakStrong (γ : ℝ) (K : Dynamics) : Prop :=
   ∀ (M : Density) (R m : ℝ), ∃ C ≥ (0 : ℝ), ∀ T > 0, ∀ f g,
     Sol γ K f T → mass (f 0) = m → Smooth γ K T g M R →
     Controls C T f g ∧ (f 0 =ᵐ[volume] g 0 → ∀ t ∈ Icc 0 T, f t =ᵐ[volume] g t)
+
+def MomentBound (f : Path) (T q R : ℝ) : Prop :=
+  ∀ t ∈ Icc 0 T, (∫⁻ v, ENNReal.ofReal (f t v * (1+‖v‖)^q)) ≤ ENNReal.ofReal R
+
+def Growing (γ κ Q T : ℝ) (K : Dynamics) (M : Density) (R : ℝ) (g : Path) : Prop :=
+  ∃ ρ p A, StrongEq γ K T g ρ p A ∧
+    (∀ t ∈ Icc 0 T, ∀ᵐ v, ‖p t v‖ + ‖A t v‖ ≤ R * (1 + ‖v‖)^κ) ∧
+    (∀ v, ∀ᵐ t ∂volume.restrict (Ioc 0 T),
+      |deriv (fun s => ρ s v) t| ≤ R * (1 + ‖v‖)^κ) ∧
+    match K with
+    | .boltzmann b => Measurable b ∧ (∀ θ, 0 ≤ b θ) ∧ angularMoment b 2 < ⊤ ∧
+        ExactMaxwellian M ∧ Profile g ρ M T ∧ (∀ t ∈ Icc 0 T, ∀ v, |ρ t v| ≤ R)
+    | .landau => Profile g ρ (fun _ => 1) T ∧ MomentBound g T Q R ∧
+        ∀ t ∈ Icc 0 T, ∀ v, g t v ≤ R
+
+def GrowingComparison (γ κ : ℝ) : Prop :=
+  ∃ Q ≥ (0 : ℝ), ∀ K M R, ∃ C ≥ (0 : ℝ), ∀ T > 0, ∀ f g,
+    Sol γ K f T → InequalityH f (prodD γ K) T → MomentBound f T Q R →
+    Growing γ κ Q T K M R g → Controls C T f g
+
+end Kinetic
+end
+
+section
+open MeasureTheory Filter Set
+open scoped ENNReal Topology NNReal
+namespace Kinetic
+
+def OrderAtOrigin (b : ℝ → ℝ) (ν : ℝ) : Prop :=
+  ∃ c > (0:ℝ), ∃ C > (0:ℝ), ∀ θ ∈ Ioo 0 Real.pi,
+    c * θ ^ (-2 - ν) ≤ b θ ∧ b θ ≤ C * θ ^ (-2 - ν)
+
+def Trapped (f : Density) : Prop :=
+  ∃ M, ExactMaxwellian M ∧ ∃ c > (0:ℝ), ∃ C > (0:ℝ),
+    ∀ v, c * M v ≤ f v ∧ f v ≤ C * M v
+
+def LocalHolder (g : Density) : Prop :=
+  ContDiff ℝ 2 g ∧ ∃ α > (0:ℝ), ∃ N : ℕ, ∃ C > (0:ℝ),
+    ∀ R ≥ (1:ℝ), ∀ v w : Vel, ‖v‖ ≤ R → ‖w‖ ≤ R →
+      ‖iteratedFDeriv ℝ 2 g v - iteratedFDeriv ℝ 2 g w‖ ≤
+        C * R^N * ‖v-w‖ ^ α
+
+def BoundedJet (ρ : Density) : Prop :=
+  ∃ p A, WeakJet ρ p A ∧ ∃ C : ℝ, ∀ᵐ v, |ρ v| + ‖p v‖ + ‖A v‖ ≤ C
+
+abbrev ComplexVel := EuclideanSpace ℂ (Fin 3)
+
+def HolomorphicStrip (ρ : Density) : Prop :=
+  ∃ r > (0:ℝ), ∃ F : ComplexVel → ℂ,
+    let U := {z : ComplexVel | ‖(WithLp.toLp 2 (fun i => (z i).im) : Vel)‖ < r}
+    DifferentiableOn ℂ F U ∧ (∃ C : ℝ, ∀ z ∈ U, ‖F z‖ ≤ C) ∧
+    ∀ v : Vel, F (WithLp.toLp 2 (fun i => (v i : ℂ))) = (ρ v : ℂ)
+
+def ShortInitial (γ : ℝ) (b : ℝ → ℝ) (f : Density) : Prop :=
+  ∃ M ρ, ExactMaxwellian M ∧ (∀ᵐ v, f v = M v * Real.exp (ρ v)) ∧
+    ((-3 < γ ∧ angularMoment b 0 < ⊤ ∧ BoundedJet ρ) ∨
+      (-4 < γ ∧ HolomorphicStrip ρ ∧
+        ∃ κ : ℝ, 0 ≤ κ ∧ κ < 1 ∧ κ ≤ |γ| ∧ angularMoment b κ < ⊤))
+
+def ChaosAt (S : SolClass) (P : Ensemble) (T : ℝ≥0∞) : Prop :=
+  (∃ f, S f) ∧ ∀ f, S f → Chaos P f T
+
+def XuData (γ ν q : ℝ) : Prop :=
+  -1 < γ ∧ γ < 0 ∧ 0 < ν ∧ ν < 1 ∧ 0 < γ + ν ∧ 2 ≤ q ∧ γ^2 / (γ + ν) < q
+
+/-- In the second part one time serves all systems of particles. -/
+def CasesB : Prop :=
+  ∀ γ b g, Soft γ b g →
+    let S := globalB (power γ b) g
+    (∀ ν q, XuData γ ν q → OrderAtOrigin b ν → HighMoment q g →
+      ∀ n P, Levels n → Initial g P → Evolution (cutoff γ b) n P → ChaosAt S P ⊤) ∧
+    (ShortInitial γ b g → ∃ T : ℝ, 0 < T ∧
+      ∀ n P, Levels n → Initial g P → Evolution (cutoff γ b) n P → ChaosAt S P (ENNReal.ofReal T))
+
+def CasesL : Prop :=
+  ∀ γ : ℝ, -4 ≤ γ → γ < 0 → ∀ g n b P, Initial g P → Truncation n →
+  grazes b → (∀ N, ∃ C, ∀ θ, b N θ ≤ C) →
+  Master (fun N k σ => min (‖k‖ ^ γ) (n N) * b N (angle k σ)) P →
+    (-1 < γ ∨ (-3 ≤ γ ∧ γ ≤ -2 ∧ (∀ v, 0 < g v) ∧ Trapped g ∧ LocalHolder (fun v => Real.log (g v)))) →
+      ChaosAt (globalL γ g) P ⊤
+
+/-- The forces `r^(-s)`: nothing is supposed on the initial state but a finite energy and entropy. -/
+def CasesForce : Prop :=
+  ∀ s : ℝ, 2 * Real.sqrt 5 - 1 < s → s < 5 → ∀ b g, Soft ((s-5)/(s-1)) b g → OrderAtOrigin b (2/(s-1)) →
+    ∀ n P, Levels n → Initial g P → Evolution (cutoff ((s-5)/(s-1)) b) n P →
+      ChaosAt (globalB (power ((s-5)/(s-1)) b) g) P ⊤
 
 end Kinetic
 end
@@ -682,6 +1082,22 @@ namespace Kinetic
 
 def thmMain : Prop := ∀ γ : ℝ, -4 ≤ γ → γ < 0 → ∀ T > 0, HTheorem T γ
 
+def thmRelax : Prop := SoftRelaxation
+
+def thmLimit : Prop := SoftLimit
+
+def thmChaos : Prop := SoftChaos
+
+def thmLandau : Prop := GrazingParticles
+
+def thmHard : Prop := HardChaos ∧ HardRelaxation
+
+def thmRate : Prop := ExponentialRelaxation
+
+def thmNoCut : Prop := NoncutoffLimit
+
+def corCases : Prop := (CasesB ∧ CasesForce) ∧ CasesL
+
 def thmChain : Prop := ∀ γ : ℝ, -4 ≤ γ → γ < 0 → ∀ b, Angular b →
   ∀ T > 0, ChainRuleB (power γ b) T
 
@@ -717,89 +1133,173 @@ def corAllTimes : Prop := ∀ γ : ℝ, -4 ≤ γ → γ < 0 → CompactAllTimes
 
 def thmUnique : Prop := ∀ γ : ℝ, -4 ≤ γ → γ < 0 → ∀ K, Admits K → WeakStrong γ K
 
+def thmUniqueB : Prop := ∀ γ : ℝ, -4 ≤ γ → γ < 0 → ∀ κ ≥ 0, GrowingComparison γ κ
+
 end Kinetic
 end
 
 section
 open MeasureTheory Filter Set
-open scoped ENNReal Topology NNReal
-namespace Kinetic
-namespace Transport
+open scoped ENNReal Topology NNReal ContDiff
+namespace Kinetic.Outside
 
-def Controls (T : ℝ) (d : ℝ → ℝ → ℝ≥0∞) (m : ℝ → ℝ) : Prop :=
-  IntegrableOn m (Icc 0 T) ∧ (∀ᵐ t ∂volume.restrict (Icc 0 T), 0 ≤ m t) ∧
-  ∀ s t, 0 ≤ s → s < t → t ≤ T → d s t ≤ ENNReal.ofReal (∫ τ in Ioc s t, m τ)
+/-- The mean change of a test function in the collisions of a particle with the velocity `v` with one of the
+velocity `w`. The angular function `β` is the one with `B sin θ = |v-w|^γ β(θ)` for the surface measure of the sphere. -/
+def collisionMean (γ : ℝ) (β : ℝ → ℝ) (φ : Vel → ℝ) (v w : Vel) : ℝ :=
+  ∫ σ : Direction, ‖v-w‖ ^ γ * (4 * Real.pi * β (angle (v-w) σ) / Real.sin (angle (v-w) σ)) *
+    (φ ((1/2:ℝ) • (v+w) + (‖v-w‖/2) • σ.val) - φ v) ∂sphereLaw
 
-/-- Ambrosio, Gigli and Savaré, Theorem 1.1.2, in terms of the distances between
-points on the curve. Identify points at zero distance and pass to the completion. -/
-def MetricDerivative : Prop :=
-  ∀ (T : ℝ) (d : ℝ → ℝ → ℝ≥0∞), 0 < T →
-    (∀ x ∈ Icc 0 T, d x x = 0) → (∀ x y, d x y = d y x) →
-    (∀ x y z, d x z ≤ d x y + d y z) → (∃ m, Controls T d m) →
-    ∃ v : ℝ → ℝ, Measurable v ∧ Controls T d v ∧
-      (∀ᵐ t ∂volume.restrict (Ioc 0 T),
-        Tendsto (fun s => d s t / ENNReal.ofReal |s-t|) (𝓝[≠] t) (𝓝 (ENNReal.ofReal (v t)))) ∧
-      ∀ m, Controls T d m → ∀ᵐ t ∂volume.restrict (Ioc 0 T), v t ≤ m t
+/-- The angular functions of the order `θ^(-1-ν)`, zero for angles from `π/2` on. -/
+def ModerateAngle (ν : ℝ) (β : ℝ → ℝ) : Prop :=
+  Measurable β ∧ (∃ c₀ > (0:ℝ), ∃ c₁ > c₀, ∀ θ ∈ Ioo 0 (Real.pi/2),
+    c₀ * θ ^ (-1-ν) ≤ β θ ∧ β θ ≤ c₁ * θ ^ (-1-ν)) ∧ ∀ θ ∈ Icc (Real.pi/2) Real.pi, β θ = 0
 
-end Transport
-end Kinetic
+/-- A measurable family of probability measures. -/
+def MeasureFlow (μ : ℝ → Measure Vel) : Prop :=
+  (∀ t ≥ 0, IsProbabilityMeasure (μ t)) ∧ ∀ A, MeasurableSet A → Measurable fun t => μ t A
+
+/-- Weak solutions as in [Xu, Definition 1.1]: constant momentum and energy, tested with bounded Lipschitz functions. -/
+def BoltzmannMeasureSolution (γ : ℝ) (β : ℝ → ℝ) (μ : ℝ → Measure Vel) : Prop :=
+  MeasureFlow μ ∧
+  (∀ t ≥ 0, Integrable (fun v => ‖v‖^2) (μ t) ∧ (∫ v, v ∂μ t) = (∫ v, v ∂μ 0) ∧
+    (∫ v, ‖v‖^2 ∂μ t) = ∫ v, ‖v‖^2 ∂μ 0) ∧
+  ∀ φ : Vel → ℝ, (∃ C, ∀ v, |φ v| ≤ C) → (∃ L, LipschitzWith L φ) → ∀ t ≥ 0,
+    (∫ v, φ v ∂μ t) = (∫ v, φ v ∂μ 0) +
+      ∫ s in Ioc 0 t, ∫ v, ∫ w, collisionMean γ β φ v w ∂μ s ∂μ s
+
+/-- [Xu, Theorem 1.3], the uniqueness: L. Xu, Ann. Appl. Probab. 28 (2018), 1136-1189. -/
+def XuUniqueness : Prop :=
+  ∀ γ ν q : ℝ, ∀ β, -1 < γ → γ < 0 → 0 < ν → ν < 1 → 0 < γ + ν → 2 ≤ q → γ^2 / (γ + ν) < q →
+    ModerateAngle ν β → ∀ g, ProbState g → HighMoment q g →
+    ∀ μ μ', BoltzmannMeasureSolution γ β μ → BoltzmannMeasureSolution γ β μ' →
+      μ 0 = densityLaw g → μ' 0 = densityLaw g → ∀ t ≥ 0, μ t = μ' t
+
+/-- The unit vectors of the coordinates. -/
+def axisVec (i : Fin 3) : Vel := EuclideanSpace.single i 1
+
+/-- The generator of the Landau equation with the factor one half. -/
+def landauMean (γ : ℝ) (φ : Vel → ℝ) (v w : Vel) : ℝ :=
+  (1/2:ℝ) * (∑ k, ∑ l, ‖v-w‖ ^ (2+γ) * ((if k = l then 1 else 0) - (v-w) k * (v-w) l / ‖v-w‖^2) *
+    fderiv ℝ (fderiv ℝ φ) v (axisVec k) (axisVec l)) +
+  ∑ k, (-2 * ‖v-w‖ ^ γ * (v-w) k) * fderiv ℝ φ v (axisVec k)
+
+/-- Twice continuously differentiable functions, bounded with their derivatives. -/
+def BoundedTwice (φ : Vel → ℝ) : Prop :=
+  ContDiff ℝ 2 φ ∧ ∃ C, ∀ v, |φ v| ≤ C ∧ ‖fderiv ℝ φ v‖ ≤ C ∧ ‖fderiv ℝ (fderiv ℝ φ) v‖ ≤ C
+
+/-- Weak solutions as in [Fournier-Hauray, Definition 1.2] for `γ > -1`: locally bounded energy. -/
+def LandauMeasureSolution (γ : ℝ) (μ : ℝ → Measure Vel) : Prop :=
+  MeasureFlow μ ∧
+  (∀ T : ℝ, ∃ C : ℝ, ∀ t ∈ Icc 0 T, Integrable (fun v => ‖v‖^2) (μ t) ∧ (∫ v, ‖v‖^2 ∂μ t) ≤ C) ∧
+  ∀ φ, BoundedTwice φ → ∀ t ≥ 0,
+    (∫ v, φ v ∂μ t) = (∫ v, φ v ∂μ 0) +
+      ∫ s in Ioc 0 t, ∫ v, ∫ w, landauMean γ φ v w ∂μ s ∂μ s
+
+/-- [Fournier-Hauray, Theorem 1.4(i)], the uniqueness: Ann. Probab. 44 (2016), 3581-3660. -/
+def FournierHaurayUniqueness : Prop :=
+  ∀ γ q : ℝ, -1 < γ → γ < 0 → γ^2 / (2+γ) < q → ∀ g, ProbState g → HighMoment q g →
+    ∀ μ μ', LandauMeasureSolution γ μ → LandauMeasureSolution γ μ' →
+      μ 0 = densityLaw g → μ' 0 = densityLaw g → ∀ t ≥ 0, μ t = μ' t
+
+/-- The distributional angular derivative `R` of `√F` on `k ≠ 0`, for the product `F = f(v) f(w)`. -/
+def RootGradient (f : Density) (R : VectorField) : Prop :=
+  LocallyIntegrableOn R offAxis ∧
+  ∀ φ : Pair → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ ⊆ offAxis →
+    ∀ i : Fin 3, (∫ z : Pair, R z i * φ z) = -(∫ z : Pair, Real.sqrt (pairValue f z.1 z.2) * rotationD φ z i)
+
+/-- The entropy production, written with the angular derivative of `√F`. -/
+def rootProduction (γ : ℝ) (R : VectorField) : ℝ≥0∞ :=
+  8 * ∫⁻ z : Pair, ENNReal.ofReal (‖z.2‖ ^ γ) * ENNReal.ofReal (‖R z‖^2)
+
+/-- H-solutions as in the paper of Tabary: constant mass, momentum and energy, the inequality in the H-theorem, and
+the weak form for twice differentiable test functions that depend on the time. The production and the current
+`2 √F ∇√F` are written with the derivative of `√F`, as there. -/
+def LandauEntropySolution (γ : ℝ) (f : Path) (T : ℝ) : Prop :=
+  HSolL γ f T ∧ (∀ t ∈ Icc 0 T, SameMoments (f t) (f 0)) ∧ mass (f 0) = 1 ∧
+  ∃ R : CurrentL, Measurable (Function.uncurry R) ∧ (∀ᵐ t ∂volume.restrict (Ioc 0 T), RootGradient (f t) (R t)) ∧
+    (∀ t ∈ Icc 0 T, EntropyFinite (f t) ∧ (∫⁻ s in Ioc 0 t, rootProduction γ (R s)) < ⊤ ∧
+      entropy (f t) + (∫⁻ s in Ioc 0 t, rootProduction γ (R s)).toReal ≤ entropy (f 0)) ∧
+    ∀ φ : ℝ × Vel → ℝ, ContDiff ℝ 2 φ → HasCompactSupport φ → ∀ t ∈ Ioc 0 T,
+      (∫ v, φ (t,v) * f t v) - (∫ v, φ (0,v) * f 0 v) =
+        (∫ s in Ioc 0 t, ∫ v, fderiv ℝ φ (s,v) (1,0) * f s v) +
+        2 * ∫ s in Ioc 0 t, ∫ z : Pair,
+          inner ℝ (-(‖z.2‖ ^ γ * (2 * Real.sqrt (pairValue (f s) z.1 z.2))) • R s z) (testL (fun v => φ (s,v)) z)
+
+/-- The initial states in the theorem of Tabary: between two multiples of one centered Gaussian, and the logarithm has
+locally Hölder continuous second derivatives with constants that grow at most like a power. -/
+def GaussianSmooth (g : Density) : Prop :=
+  (∃ m > (0:ℝ), ∃ c > (0:ℝ), ∃ C > (0:ℝ), ∀ v, c * Real.exp (-m * ‖v‖^2) ≤ g v ∧ g v ≤ C * Real.exp (-m * ‖v‖^2)) ∧
+  ContDiff ℝ 2 (fun v => Real.log (g v)) ∧
+  ∃ δ > (0:ℝ), δ < 1 ∧ ∃ l : ℝ, ∃ C > (0:ℝ), ∀ R ≥ (1:ℝ), ∀ v w : Vel, ‖v‖ ≤ R → ‖w‖ ≤ R →
+    ‖iteratedFDeriv ℝ 2 (fun v => Real.log (g v)) v - iteratedFDeriv ℝ 2 (fun v => Real.log (g v)) w‖ ≤
+      C * R ^ l * ‖v-w‖ ^ δ
+
+/-- [Tabary, Theorem 1.2] for equal initial states: SIAM J. Math. Anal. 58 (2026), 4601-4640. -/
+def TabaryUniqueness : Prop :=
+  ∀ γ : ℝ, -3 ≤ γ → γ ≤ -2 → ∀ g, ProbState g → GaussianSmooth g →
+    ∀ f f' : Path, (∀ T > 0, LandauEntropySolution γ f T) → (∀ T > 0, LandauEntropySolution γ f' T) →
+      f 0 =ᵐ[volume] g → f' 0 =ᵐ[volume] g → ∀ t ≥ 0, f t =ᵐ[volume] f' t
+
+end Kinetic.Outside
 end
 
 section
 open MeasureTheory Filter Set
 open scoped ENNReal Topology NNReal
-namespace Kinetic
-namespace Transport
+namespace Kinetic.Kac
 
-structure Weight (G : Collision → ℝ) : Prop where
-  meas : Measurable G
-  nn : ∀ z, 0 ≤ G z
-  int : Integrable G collisionLaw
+/-- A conservative solution whose energy is constant. -/
+def Kept (γ : ℝ) (b : ℝ → ℝ) (f₀ : Density) (f : Path) : Prop :=
+  conservative (power γ b) f₀ f ∧ ∀ t ≥ 0, energy (f t) = energy f₀
 
-end Transport
-end Kinetic
+/-- The temperature of the Maxwellian with the same moments. -/
+def heat (f : Density) : ℝ := (energy f / mass f - ‖(mass f)⁻¹ • momentum f‖^2) / 3
+
+/-- The rate of convergence in the weighted norm. X. Lu and C. Mouhot, On measure solutions of the Boltzmann
+equation, part II: rate of convergence to equilibrium, J. Differential Equations 258 (2015), Theorem 1.5
+with Remark 1.6(3). The constants depend on the kernel, the mass, the momentum and the energy, continuously. -/
+def RateKept : Prop :=
+  ∀ γ b, 0 < γ → γ ≤ 1 → TwoSided b → ∀ E : ℝ, ∀ θ > 0, ∃ C > (0:ℝ), ∃ c > (0:ℝ), ∀ f₀, ProbState f₀ → energy f₀ ≤ E →
+    θ ≤ heat f₀ → ∀ f, Kept γ b f₀ f → ∀ t ≥ 0,
+      (∫ v, (1 + ‖v‖^2) * |f t v - associated f₀ v|) ≤ C * Real.exp (-c*t)
+
+end Kinetic.Kac
 end
 
 section
 open MeasureTheory Filter Set
 open scoped ENNReal Topology NNReal
-namespace Kinetic
-namespace Transport
+namespace Kinetic.NoCut
 
-def Converges (a : ℕ → Collision → ℝ) (A : Collision → ℝ) : Prop :=
-  ∀ F : Collision → ℝ, Continuous F → (∃ C : ℝ, ∀ z, |F z| ≤ C) →
-    Tendsto (fun n => ∫ z, F z * a n z ∂collisionLaw) atTop (𝓝 (∫ z, F z * A z ∂collisionLaw))
+/-- The kernels `B sin θ = |k|^γ β(θ)` of the source: `β` is a convex function of `cos θ` and of the order `θ^(-1-ν)`. -/
+def HardKernel (γ ν : ℝ) (β : ℝ → ℝ) : Prop :=
+  0 ≤ γ ∧ γ ≤ 1 ∧ 0 < ν ∧ ν < 1 ∧ Measurable β ∧ (∀ θ ∈ Ioo 0 Real.pi, 0 ≤ β θ) ∧
+  ConvexOn ℝ (Ioo (-1:ℝ) 1) (fun x => β (Real.arccos x)) ∧
+  Tendsto (fun θ : ℝ => β θ * θ ^ (1+ν)) (𝓝[>] 0) (𝓝 1) ∧
+  (∫⁻ θ in Ioo (0:ℝ) Real.pi, ENNReal.ofReal (θ * β θ)) < ⊤
 
-end Transport
-end Kinetic
-end
+/-- The mean change of a test function in the collisions of two particles, for the surface measure of the sphere. -/
+def quadMean (γ : ℝ) (β : ℝ → ℝ) (φ : Vel → ℝ) (v w : Vel) : ℝ :=
+  ∫ σ : Direction, ‖v-w‖ ^ γ * (4 * Real.pi * β (angle (v-w) σ) / Real.sin (angle (v-w) σ)) *
+    (φ ((1/2:ℝ) • (v+w) + (‖v-w‖/2) • σ.val) + φ ((1/2:ℝ) • (v+w) - (‖v-w‖/2) • σ.val) - φ v - φ w) ∂sphereLaw
 
-section
-open MeasureTheory Filter Set
-open scoped ENNReal Topology NNReal
-namespace Kinetic
-namespace Transport
+/-- Mass one, momentum zero and energy one. -/
+def UnitState (μ : Measure Vel) : Prop :=
+  IsProbabilityMeasure μ ∧ Integrable (fun v => ‖v‖^2) μ ∧ (∫ v, v ∂μ) = 0 ∧ (∫ v, ‖v‖^2 ∂μ) = 1
 
-/-- A finite convex, lower semicontinuous, positively homogeneous integrand on the
-nonnegative quadrant, written as a supremum of linear functions. -/
-def LowerSupports (J : ℝ → ℝ → ℝ) : Prop :=
-  ∀ x y : ℝ, 0 ≤ x → 0 ≤ y → 0 ≤ J x y ∧ J x y ≤ x+y ∧
-    ∀ r < J x y, ∃ a b : ℝ, r < a*x+b*y ∧
-      ∀ u v : ℝ, 0 ≤ u → 0 ≤ v → a*u+b*v ≤ J u v
+/-- Energy-conserving measure solutions, tested with Lipschitz functions of compact support. -/
+def HardSolution (γ : ℝ) (β : ℝ → ℝ) (μ : ℝ → Measure Vel) : Prop :=
+  Outside.MeasureFlow μ ∧ (∀ t ≥ 0, UnitState (μ t)) ∧
+  ∀ φ : Vel → ℝ, (∃ L, LipschitzWith L φ) → HasCompactSupport φ → ∀ t ≥ 0,
+    (∫ v, φ v ∂μ t) = (∫ v, φ v ∂μ 0) + ∫ s in Ioc 0 t, ∫ v, ∫ w, quadMean γ β φ v w ∂μ s ∂μ s
 
-/-- Reshetnyak's lower semicontinuity theorem as cited from Ambrosio, Fusco and
-Pallara, Theorem 2.38. Two positive finite measures on the closed collision
-space, with a common dominating measure and narrow convergence. -/
-def Reshetnyak : Prop :=
-  ∀ J, LowerSupports J →
-    ∀ (a b : ℕ → Collision → ℝ) (A B : Collision → ℝ),
-      (∀ i, Weight (a i)) → (∀ i, Weight (b i)) → Weight A → Weight B →
-      Converges a A → Converges b B →
-      ∀ r : ℝ, r < (∫ z, J (A z) (B z) ∂collisionLaw) →
-      ∀ᶠ n in atTop, r < ∫ z, J (a n z) (b n z) ∂collisionLaw
+/-- [Heydecker, Theorem 2], the uniqueness: D. Heydecker, Arch. Ration. Mech. Anal. 244 (2022), 699-759.
+The order of the moment depends on the kernel. -/
+def HeydeckerUniqueness : Prop :=
+  ∀ γ ν β, HardKernel γ ν β → ∃ p₀ : ℝ, ∀ p > p₀ + 2, ∀ μ μ', HardSolution γ β μ → HardSolution γ β μ' →
+    μ 0 = μ' 0 → Integrable (fun v => ‖v‖ ^ p) (μ 0) → ∀ t ≥ 0, μ t = μ' t
 
-end Transport
-end Kinetic
+end Kinetic.NoCut
 end
 
 namespace Kinetic
@@ -807,14 +1307,38 @@ namespace Kinetic
 /-- Theorem 1.2. H-theorem with equality for all H-solutions of the soft Boltzmann equation and of the Landau equation. -/
 theorem entropy_balance : thmMain := by sorry
 
+/-- Theorem 1.3. Relaxation of the particle systems, uniformly in their number, also without a cut-off. -/
+theorem relaxation_theorem : thmRelax := by sorry
+
+/-- Theorem 1.4. Convergence of the entropy and of its production to those of random H-solutions. -/
+theorem limit_theorem : thmLimit := by sorry
+
+/-- Theorem 1.5. Entropic chaos where there is only one H-solution. -/
+theorem chaos_theorem : thmChaos := by sorry
+
+/-- Theorem 1.6. The particle systems in the grazing limit, Landau equation. -/
+theorem landau_theorem : thmLandau := by sorry
+
+/-- Theorem 1.7. Hard spheres, hard potentials and Maxwell molecules with a cut-off, all three parts. The statement also says that a conservative solution exists. -/
+theorem hard_theorem : thmHard := by sorry
+
+/-- Theorem 1.8. Exponential relaxation of the particle systems for hard potentials. Given one published theorem as a hypothesis: the rate of convergence of the solution in the weighted norm (Lu and Mouhot, part II, Theorem 1.5 with Remark 1.6(3)). -/
+theorem rate_theorem (rate : Kac.RateKept) : thmRate := by sorry
+
+/-- Theorem 1.9. Hard potentials and Maxwell molecules without a cut-off. Given the uniqueness theorem of Heydecker (Theorem 2), which is used only in part (c) for positive exponents. -/
+theorem nocut_theorem (hey : NoCut.HeydeckerUniqueness) : thmNoCut := by sorry
+
+/-- Corollary 1.10. Cases in which chaos propagates. The sentence on the forces r^(-s) is part of the statement, for all kernels with the exponents (s-5)/(s-1) and 2/(s-1). That these forces have such kernels is taken from the paper. Given three published uniqueness theorems: Xu, Theorem 1.3, Fournier and Hauray, Theorem 1.4(i), and Tabary, Theorem 1.2. -/
+theorem cases_corollary (xu : Outside.XuUniqueness) (fh : Outside.FournierHaurayUniqueness) (ta : Outside.TabaryUniqueness) : corCases := by sorry
+
 /-- Theorem 3.2. Chain rule for the entropy along curves of finite action. -/
 theorem boltzmann_chain_rule : thmChain := by sorry
 
 /-- Theorem 3.5. Sharp inequality between entropy, action and production, with the case of equality. -/
 theorem boltzmann_sharp : thmSlope := by sorry
 
-/-- Theorem 3.7. Curves of maximal slope. Given two published theorems as hypotheses: the metric derivative (Ambrosio, Gigli and Savare, Theorem 1.1.2) and the lower semicontinuity theorem of Reshetnyak (Ambrosio, Fusco and Pallara, Theorem 2.38). -/
-theorem Transport.metric_theorem (ags : Transport.MetricDerivative) (afp : Transport.Reshetnyak) : thmMetric := by sorry
+/-- Theorem 3.7. Curves of maximal slope. -/
+theorem Transport.metric_theorem_free : thmMetric := by sorry
 
 /-- Theorem 4.1. Chain rule and sharp inequality for the Landau equation. -/
 theorem landau_complete : thmLandauU := by sorry
@@ -842,6 +1366,9 @@ theorem all_times_result : corAllTimes := by sorry
 
 /-- Theorem 7.1. Uniqueness beside a smooth solution, with the bound for the relative entropy. -/
 theorem unique_result : thmUnique := by sorry
+
+/-- Theorem 7.2. Uniqueness beside a smooth solution whose logarithm has growing derivatives. -/
+theorem growing_result : thmUniqueB := by sorry
 
 end Kinetic
 

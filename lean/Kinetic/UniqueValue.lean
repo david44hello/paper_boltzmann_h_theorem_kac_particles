@@ -15,6 +15,16 @@ open Weak Graze Tail
 
 variable {γ R T : ℝ} {K : Dynamics} {ρ : ℝ → Density} {p : ℝ → Vel → Covector} {A : ℝ → Vel → Hessian}
 
+/-- The angular weight is measurable. -/
+def Readable : Dynamics → Prop
+  | .boltzmann b => Measurable b
+  | .landau => True
+
+theorem readable_of_admits (h : Admits K) : Readable K := by
+  cases K with
+  | boltzmann b => exact (show Angular b from h).1
+  | landau => trivial
+
 /-- A measurable version of the collision values along the time. -/
 def valueK (γ : ℝ) (K : Dynamics) (ρ : ℝ → Density) (p : ℝ → Vel → Covector) (A : ℝ → Vel → Hessian)
     (x : ℝ × Pair) : ℝ :=
@@ -88,10 +98,10 @@ theorem apply_two {X : Type*} [MeasurableSpace X] {L : X → Hessian} {g : X →
   have : Continuous fun y : Hessian × Vel => y.1 y.2 := isBoundedBilinearMap_apply.continuous
   exact apply_meas (this.measurable.comp (hL.prodMk hg)) hg
 
-theorem value_meas (hK : Admits K) (hρ : Measurable (Function.uncurry ρ)) (hp : Measurable (Function.uncurry p))
+theorem value_meas (hK : Readable K) (hρ : Measurable (Function.uncurry ρ)) (hp : Measurable (Function.uncurry p))
     (hA : Measurable (Function.uncurry A)) : Measurable (valueK γ K ρ p A) := by
   cases K with
-  | boltzmann b => exact measurable_coord_limit fun n => truncated_meas (show Angular b from hK).1 hρ n
+  | boltzmann b => exact measurable_coord_limit fun n => truncated_meas (show Measurable b from hK) hρ n
   | landau =>
     have hd (i : Fin 3) : Measurable fun x : ℝ × Pair => component i (x.2.1-x.2.2) := by
       have h₀ : Measurable fun x : ℝ × Pair => x.2.1-x.2.2 := by fun_prop
@@ -112,14 +122,14 @@ theorem value_meas (hK : Admits K) (hρ : Measurable (Function.uncurry ρ)) (hp 
         ((((apply_meas p₁ (hd i)).sub (apply_meas p₂ (hd i))).div_const 2).pow_const 2)
     exact (by fun_prop : Measurable fun x : ℝ × Pair => 4 * ‖x.2.1-x.2.2‖^γ).mul hterm
 
-theorem value_set (hK : Admits K) (hρ : Measurable (Function.uncurry ρ)) (hp : Measurable (Function.uncurry p))
+theorem value_set (hK : Readable K) (hρ : Measurable (Function.uncurry ρ)) (hp : Measurable (Function.uncurry p))
     (hA : Measurable (Function.uncurry A)) : MeasurableSet {x : ℝ × Pair |
       CollisionValue γ K (ρ x.1) (p x.1) (A x.1) x.2.1 x.2.2 (valueK γ K ρ p A x)} := by
   have hv := value_meas (γ := γ) hK hρ hp hA
   cases K with
   | boltzmann b =>
     have := sphere_prob
-    have hb := (show Angular b from hK).1
+    have hb := (show Measurable b from hK)
     have h₁ (n : ℕ) : MeasurableSet {x : ℝ × Pair | Integrable (fun σ => slice b ρ n (x,σ)) sphereLaw} :=
       measurableSet_integrable (slice_meas hb hρ n).stronglyMeasurable
     have h₂ : MeasurableSet {x : ℝ × Pair | Tendsto (fun n => truncatedQ γ b (ρ x.1) x.2.1 x.2.2 n -
@@ -139,7 +149,7 @@ theorem value_set (hK : Admits K) (hρ : Measurable (Function.uncurry ρ)) (hp :
 def speed (γ : ℝ) (K : Dynamics) (ρ : ℝ → Density) (p : ℝ → Vel → Covector) (A : ℝ → Vel → Hessian) (g : Path)
     (t : ℝ) (v : Vel) : ℝ := ∫ w, valueK γ K ρ p A (t,(v,w)) * g t w
 
-theorem speed_meas (hK : Admits K) (hρ : Measurable (Function.uncurry ρ)) (hp : Measurable (Function.uncurry p))
+theorem speed_meas (hK : Readable K) (hρ : Measurable (Function.uncurry ρ)) (hp : Measurable (Function.uncurry p))
     (hA : Measurable (Function.uncurry A)) {g : Path} (hg : Measurable (Function.uncurry g)) :
     Measurable (Function.uncurry (speed γ K ρ p A g)) := by
   have q₁ : Measurable fun y : (ℝ × Vel) × Vel => (y.1.1,(y.1.2,y.2)) := by fun_prop
@@ -149,7 +159,7 @@ theorem speed_meas (hK : Admits K) (hρ : Measurable (Function.uncurry ρ)) (hp 
   exact h₁.stronglyMeasurable.integral_prod_right'.measurable
 
 /-- What the equation in the strong form gives along the time. -/
-theorem strong_facts {g : Path} (hK : Admits K) (h : StrongEq γ K T g ρ p A) :
+theorem strong_facts {g : Path} (hK : Readable K) (h : StrongEq γ K T g ρ p A) :
     (∀ᵐ t ∂volume.restrict (Ioc 0 T), ∀ᵐ z : Pair,
       CollisionValue γ K (ρ t) (p t) (A t) z.1 z.2 (valueK γ K ρ p A (t,z))) ∧
     ∀ v, ∀ᵐ t ∂volume.restrict (Ioc 0 T), HasDerivAt (fun s => ρ s v) (speed γ K ρ p A g t v) t := by

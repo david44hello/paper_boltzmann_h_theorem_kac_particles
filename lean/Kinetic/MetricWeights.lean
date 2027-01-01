@@ -1,6 +1,5 @@
 module
 -- Copyright (C) Dave Goel 2026--now. See LICENSE.
-public import Kinetic.Statement
 public import Kinetic.MetricMomentLaw
 
 @[expose] public section
@@ -12,6 +11,11 @@ namespace Kinetic
 namespace Transport
 
 variable {γ E : ℝ} {b : ℝ → ℝ} {φ u : Density} {F : Collision → ℝ}
+
+structure Weight (G : Collision → ℝ) : Prop where
+  meas : Measurable G
+  nn : ∀ z, 0 ≤ G z
+  int : Integrable G collisionLaw
 
 def outgoingWeight (γ : ℝ) (b : ℝ → ℝ) (φ u : Density) (z : Collision) :=
   scaledJump γ b φ z * outgoing u z

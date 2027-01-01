@@ -14,19 +14,24 @@ open Weak Graze Tail
 
 variable {γ M B T : ℝ} {K : Dynamics} {f : Path}
 
+/-- What the weak form along the time needs from a solution. -/
+structure Course (γ : ℝ) (K : Dynamics) (T M H : ℝ) (f : Path) : Prop where
+  run : Run M H T (prodD γ K) f
+  ev : Evolves (pairing γ K) f T
+  same : ∀ t ∈ Icc 0 T, SameMoments (f t) (f 0)
+
+variable {H : ℝ}
+
 /-- The weak equation for one test function without decay. -/
-theorem wide_mild (hw : Wide γ K) (hK : Admits K) (h : Sol γ K f T) {φ : Density} {C : ℝ}
+theorem wide_mild (hw : Wide γ K) (h : Course γ K T M H f) {φ : Density} {C : ℝ}
     (hφ : Mild φ B) (hC : ∀ v, |φ v| ≤ C) {s t : ℝ} (hs : 0 ≤ s) (hst : s < t)
     (ht : t ≤ T) : IntegrableOn (fun r => pairing γ K φ (f r)) (Ioc s t) ∧
       (∫ v, φ v * f t v) - (∫ v, φ v * f s v) = ∫ r in Ioc s t, pairing γ K φ (f r) := by
   obtain ⟨ψ,A,h₁,h₂,h₃,h₄,h₅⟩ := mild_approx hφ hC
-  have hE := sol_energy h
-  obtain ⟨hT,hfm,hadm,M,hM⟩ := hE
-  have hev := evolves_of_sol h
+  obtain ⟨hT,hfm,hadm,hM,_,_,hdm,hfin,_⟩ := h.run
+  have hev := h.ev
   obtain ⟨D,hD0,hD⟩ := hw.bound A M
   have hsub : Ioc s t ⊆ Ioc 0 T := Ioc_subset_Ioc hs ht
-  have hdm := sol_measurable hK h
-  have hfin := (sol_data h).2
   have hdi : IntegrableOn (fun r => (prodD γ K (f r)).toReal) (Ioc s t) :=
     IntegrableOn.mono_set (integrable_toReal_of_lintegral_ne_top hdm hfin.ne) hsub
   have hgood : ∀ᵐ r ∂volume.restrict (Ioc s t), Admissible (f r) ∧ mass (f r) + energy (f r) ≤ M ∧
@@ -76,15 +81,15 @@ theorem Moving.lip (h : Moving ψ ψ' T B C) (v : Vel) {s t : ℝ} (hs : 0 ≤ s
   rwa [Real.volume_real_Ioc_of_le hst] at this
 
 /-- One small step in time. -/
-theorem Moving.step (hw : Wide γ K) (hK : Admits K) (hf : Sol γ K f T) (h : Moving ψ ψ' T B C)
+theorem Moving.step (hw : Wide γ K) (hf : Course γ K T M H f) (h : Moving ψ ψ' T B C)
     {s t : ℝ} (hs : 0 ≤ s) (hst : s < t) (ht : t ≤ T) :
     IntegrableOn (fun r => pairing γ K (ψ s) (f r) + ∫ v, ψ' r v * f t v) (Ioc s t) ∧
     (∫ v, ψ t v * f t v) - (∫ v, ψ s v * f s v) =
       ∫ r in Ioc s t, (pairing γ K (ψ s) (f r) + ∫ v, ψ' r v * f t v) := by
-  obtain ⟨hT,hfm,hadm,M,hM⟩ := sol_energy hf
+  have hadm := hf.run.adm
   have hsm : s ∈ Icc 0 T := ⟨hs,hst.le.trans ht⟩
   have htm : t ∈ Icc 0 T := ⟨hs.trans hst.le,ht⟩
-  obtain ⟨h₁,h₂⟩ := wide_mild hw hK hf (h.mild s hsm) (h.le s hsm) hs hst ht
+  obtain ⟨h₁,h₂⟩ := wide_mild hw hf (h.mild s hsm) (h.le s hsm) hs hst ht
   have hu := hadm t htm
   have hC : 0 ≤ C := (abs_nonneg _).trans (h.le s hsm 0)
   have hjm : Measurable (fun p : ℝ × Vel => ψ' p.1 p.2 * f t p.2) := h.meas.mul (hu.1.comp measurable_snd)
@@ -116,15 +121,14 @@ theorem Moving.step (hw : Wide γ K) (hK : Admits K) (hf : Sol γ K f T) (h : Mo
   ring
 
 /-- The weak equation for a test function that depends on the time. -/
-theorem Moving.weak (hl : -4 ≤ γ) (hg : γ < 0) (hw : Wide γ K) (hK : Admits K) (hf : Sol γ K f T)
+theorem Moving.course (hw : Wide γ K) (hf : Course γ K T M H f)
     (h : Moving ψ ψ' T B C) {t : ℝ} (ht0 : 0 < t) (ht : t ≤ T) :
     IntegrableOn (fun r => pairing γ K (ψ r) (f r) + ∫ v, ψ' r v * f r v) (Ioc 0 t) ∧
     (∫ v, ψ t v * f t v) - (∫ v, ψ 0 v * f 0 v) =
       ∫ r in Ioc 0 t, (pairing γ K (ψ r) (f r) + ∫ v, ψ' r v * f r v) := by
   have hT : 0 < T := ht0.trans_le ht
-  have hrun := run_of_sol hl hg hT hK hf le_rfl le_rfl
-  have hcons := conserves_admitted hl hg hT hK f hf
-  set M := mass (f 0) + energy (f 0)
+  have hrun := hf.run
+  have hcons := hf.same
   have hB : 0 ≤ C := (abs_nonneg _).trans (h.le 0 ⟨le_rfl,hT.le⟩ 0)
   have hfT (r : ℝ) (hr : r ∈ Icc 0 T) := hrun.tame hr
   obtain ⟨A,hA,hAb⟩ := hw.bound B M
@@ -192,7 +196,7 @@ theorem Moving.weak (hl : -4 ≤ γ) (hg : γ < 0) (hw : Wide γ K) (hK : Admits
   have hW (n : ℕ) : IntervalIntegrable (W n) volume 0 t ∧ (∫ r in (0:ℝ)..t, W n r) = L t - L 0 := by
     have piece (i : ℕ) (hi' : i < n+1) : IntervalIntegrable (W n) volume (a n i) (a n (i+1)) ∧
         (∫ r in (a n i)..(a n (i+1)), W n r) = L (a n (i+1)) - L (a n i) := by
-      obtain ⟨p₁,p₂⟩ := h.step hw hK hf (hnn n i) (hmono n i) ((hle n (i+1) hi').trans ht)
+      obtain ⟨p₁,p₂⟩ := h.step hw hf (hnn n i) (hmono n i) ((hle n (i+1) hi').trans ht)
       have hc : EqOn (fun r => pairing γ K (ψ (a n i)) (f r) + ∫ v, ψ' r v * f (a n (i+1)) v) (W n)
           (Ioc (a n i) (a n (i+1))) := fun r hr => by
         simp only [W,(hgrid n i r hr).1,(hgrid n i r hr).2]
@@ -240,8 +244,11 @@ theorem Moving.weak (hl : -4 ≤ γ) (hg : γ < 0) (hw : Wide γ K) (hK : Admits
       (hJ r _ m₂))
   have hbi : IntegrableOn (fun r => A * Real.sqrt (prodD γ K (f r)).toReal + C*M) (Ioc 0 t) :=
     ((root_int hdi).const_mul A).add (integrable_const _)
-  have hmod : TimeModulus (fun _ => f) T := modulus_of_dominated (fun _ => hrun) (fun _ => evolves_of_sol hf)
-    (passage_fixed hl hg hK M (entropy (f 0))).dom
+  have hdomQ : Dominated M H (fun _ => prodD γ K) (fun _ => pairing γ K) := fun φ hφ => by
+    obtain ⟨B',hB'⟩ := Mild.of_test hφ
+    obtain ⟨A',hA',h'⟩ := hw.bound B' M
+    exact ⟨A',hA',fun _ w hw' hD => h' φ hB' w hw'.adm hw'.bound hD⟩
+  have hmod : TimeModulus (fun _ => f) T := modulus_of_dominated (fun _ => hrun) (fun _ => hf.ev) hdomQ
   have hsl (r : ℝ) : Tendsto (fun n : ℕ => r + t/((n:ℝ)+1)) atTop (𝓝 r) := by
     have := (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_mul t
     have := this.const_add r
@@ -270,7 +277,7 @@ theorem Moving.weak (hl : -4 ≤ γ) (hg : γ < 0) (hw : Wide γ K) (hK : Admits
       rw [this]
       simp only [lo]
       linarith
-    · have hwk : WeakL1 (fun n => f (hi n r)) (f r) := moving_weak (entropyLevel_limit M (entropy (f 0)))
+    · have hwk : WeakL1 (fun n => f (hi n r)) (f r) := moving_weak (entropyLevel_limit M H)
         (u := fun _ => f) (fun _ t ht => hfT t ht) hmod
         (fun t ht => ⟨hfT t ht,fun φ _ _ => tendsto_const_nhds⟩) (fun n => (hmem r hr n).2) hrT hhi
       refine moment_weak (fun n => (hfT _ (hmem r hr n).2).adm) (hfT r hrT).adm hwk ?_
@@ -288,6 +295,18 @@ theorem Moving.weak (hl : -4 ≤ γ) (hg : γ < 0) (hw : Wide γ K) (hK : Admits
   · have h₁ := tendsto_integral_of_dominated_convergence _ hWm hbi hdom hlim
     refine tendsto_nhds_unique (tendsto_const_nhds.congr fun n => ?_) h₁
     rw [← (hW n).2,intervalIntegral.integral_of_le ht0.le]
+
+theorem course_of_sol (hl : -4 ≤ γ) (hg : γ < 0) (hT : 0 < T) (hK : Admits K) (hf : Sol γ K f T) :
+    Course γ K T (mass (f 0) + energy (f 0)) (entropy (f 0)) f :=
+  ⟨run_of_sol hl hg hT hK hf le_rfl le_rfl,evolves_of_sol hf,conserves_admitted hl hg hT hK f hf⟩
+
+/-- The same for the solutions of the admitted equations. -/
+theorem Moving.weak (hl : -4 ≤ γ) (hg : γ < 0) (hw : Wide γ K) (hK : Admits K) (hf : Sol γ K f T)
+    (h : Moving ψ ψ' T B C) {t : ℝ} (ht0 : 0 < t) (ht : t ≤ T) :
+    IntegrableOn (fun r => pairing γ K (ψ r) (f r) + ∫ v, ψ' r v * f r v) (Ioc 0 t) ∧
+    (∫ v, ψ t v * f t v) - (∫ v, ψ 0 v * f 0 v) =
+      ∫ r in Ioc 0 t, (pairing γ K (ψ r) (f r) + ∫ v, ψ' r v * f r v) :=
+  h.course hw (course_of_sol hl hg (ht0.trans_le ht) hK hf) ht0 ht
 
 end Unique
 

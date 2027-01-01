@@ -1,6 +1,5 @@
 module
 -- Copyright (C) Dave Goel 2026--now. See LICENSE.
-public import Kinetic.Statement
 public import Kinetic.MetricWeightedLimit
 public import Kinetic.MetricSupport
 
@@ -11,6 +10,24 @@ open scoped ENNReal Topology NNReal
 namespace Kinetic
 
 namespace Transport
+
+/-- A finite convex, lower semicontinuous, positively homogeneous integrand on the
+nonnegative quadrant, written as a supremum of linear functions. -/
+def LowerSupports (J : ℝ → ℝ → ℝ) : Prop :=
+  ∀ x y : ℝ, 0 ≤ x → 0 ≤ y → 0 ≤ J x y ∧ J x y ≤ x+y ∧
+    ∀ r < J x y, ∃ a b : ℝ, r < a*x+b*y ∧
+      ∀ u v : ℝ, 0 ≤ u → 0 ≤ v → a*u+b*v ≤ J u v
+
+/-- Reshetnyak's lower semicontinuity theorem as cited from Ambrosio, Fusco and
+Pallara, Theorem 2.38. Two positive finite measures on the closed collision
+space, with a common dominating measure and narrow convergence. -/
+def Reshetnyak : Prop :=
+  ∀ J, LowerSupports J →
+    ∀ (a b : ℕ → Collision → ℝ) (A B : Collision → ℝ),
+      (∀ i, Weight (a i)) → (∀ i, Weight (b i)) → Weight A → Weight B →
+      Converges a A → Converges b B →
+      ∀ r : ℝ, r < (∫ z, J (A z) (B z) ∂collisionLaw) →
+      ∀ᶠ n in atTop, r < ∫ z, J (a n z) (b n z) ∂collisionLaw
 
 def gapMean (x y : ℝ) := x+y-logMean x y
 

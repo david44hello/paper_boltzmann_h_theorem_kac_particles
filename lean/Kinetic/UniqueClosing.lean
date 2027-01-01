@@ -49,9 +49,9 @@ theorem gap_growth (hl : -4 ≤ γ) (hg0 : γ < 0) (hK : Admits K) {M : Density}
   obtain ⟨C₂,hC₂,hsp⟩ := hF.speed_bound hl hg0 hM
   have hw := wide_admits hl hg0 hK
   refine ⟨C',hC',fun T hT f g hf hm ρ p A hprof hstr hJ => ?_⟩
-  have hsf := strong_facts hK hstr
+  have hsf := strong_facts (readable_of_admits hK) hstr
   obtain ⟨hρ,hp,hA,hgm,_,hv⟩ := hstr
-  have hvm := value_meas (γ := γ) hK hρ hp hA
+  have hvm := value_meas (γ := γ) (readable_of_admits hK) hρ hp hA
   obtain ⟨hS,hder⟩ := hsf
   have hrun := run_of_sol hl hg0 hT hK hf le_rfl le_rfl
   have hcons := conserves_admitted hl hg0 hT hK f hf
@@ -66,7 +66,7 @@ theorem gap_growth (hl : -4 ≤ γ) (hg0 : γ < 0) (hK : Admits K) {M : Density}
     tilt_below hA₀ hMm hMp hMl (hJ t ht).meas (hJ t ht).zero
   have h0 : (0:ℝ) ∈ Icc 0 T := ⟨le_rfl,hT.le⟩
   let r := speed γ K ρ p A g
-  have hrm : Measurable (Function.uncurry r) := speed_meas hK hρ hp hA hgm
+  have hrm : Measurable (Function.uncurry r) := speed_meas (readable_of_admits hK) hρ hp hA hgm
   have hmemT : ∀ᵐ t ∂volume.restrict (Ioc 0 T), t ∈ Ioc 0 T := ae_restrict_mem measurableSet_Ioc
   have facts : ∀ᵐ t ∂volume.restrict (Ioc 0 T), t ∈ Ioc 0 T ∧ (∀ᵐ v, |r t v| ≤ C₂*(1+‖v‖^2)) ∧
       (∀ u, Admissible u → (∫ v, u v * r t v) = ∫ z : Pair, u z.1 * tilt M (ρ t) z.2 * valueK γ K ρ p A (t,z)) ∧

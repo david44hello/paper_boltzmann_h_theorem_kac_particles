@@ -1,6 +1,5 @@
 module
 -- Copyright (C) Dave Goel 2026--now. See LICENSE.
-public import Kinetic.Statement
 public import Kinetic.MetricTriangle
 
 @[expose] public section
@@ -10,6 +9,21 @@ open scoped ENNReal Topology NNReal
 namespace Kinetic
 
 namespace Transport
+
+def Controls (T : ℝ) (d : ℝ → ℝ → ℝ≥0∞) (m : ℝ → ℝ) : Prop :=
+  IntegrableOn m (Icc 0 T) ∧ (∀ᵐ t ∂volume.restrict (Icc 0 T), 0 ≤ m t) ∧
+  ∀ s t, 0 ≤ s → s < t → t ≤ T → d s t ≤ ENNReal.ofReal (∫ τ in Ioc s t, m τ)
+
+/-- Ambrosio, Gigli and Savaré, Theorem 1.1.2, in terms of the distances between
+points on the curve. Identify points at zero distance and pass to the completion. -/
+def MetricDerivative : Prop :=
+  ∀ (T : ℝ) (d : ℝ → ℝ → ℝ≥0∞), 0 < T →
+    (∀ x ∈ Icc 0 T, d x x = 0) → (∀ x y, d x y = d y x) →
+    (∀ x y z, d x z ≤ d x y + d y z) → (∃ m, Controls T d m) →
+    ∃ v : ℝ → ℝ, Measurable v ∧ Controls T d v ∧
+      (∀ᵐ t ∂volume.restrict (Ioc 0 T),
+        Tendsto (fun s => d s t / ENNReal.ofReal |s-t|) (𝓝[≠] t) (𝓝 (ENNReal.ofReal (v t)))) ∧
+      ∀ m, Controls T d m → ∀ᵐ t ∂volume.restrict (Ioc 0 T), v t ≤ m t
 
 variable {B : Kernel} {γ E T : ℝ} {b : ℝ → ℝ} {f g : Path} {U : Flux}
 
