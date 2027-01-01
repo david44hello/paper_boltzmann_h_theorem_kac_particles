@@ -11,7 +11,7 @@ Timestamp Status at a Glance
 - Proof Package Generated: 2027-01-01 05:24:35 UTC
 - Manifest (SHA256SUMS.txt) SHA-256: bd59ef67e23cf23a4f5aea56e3caf6e78717a3cb241cad88fb5e9e35eb480012
 - RFC 3161 Trusted Timestamp (Instant UTC): VERIFIED — 2027-01-01 05:24:33 UTC (signed by DigiCert, serial 0xFE800A399987A54C1A53F30A8FE66BD1; verified locally with OpenSSL against system CA root bundle)
-- OpenTimestamps (Bitcoin Blockchain): Pending Bitcoin confirmation — submitted 2027-01-01 05:24 UTC (4 public Bitcoin calendar(s) committed; Bitcoin block inclusion typically completes in 1–2 hours; not yet Bitcoin-confirmed)
+- OpenTimestamps (Bitcoin Blockchain): Confirmed in Bitcoin block #982582 at 2027-01-01 05:46:38 UTC (block hash 000000000000000000014645cef3a410d38e5b101c2c8018a141fe860eb976ff; cryptographically verified merkle root)
 
 Certified Files & Exact SHA-256 Fingerprints
 --------------------------------------------
@@ -844,13 +844,13 @@ Certified Files & Exact SHA-256 Fingerprints
 Cryptographic Proof Files in This Folder
 ----------------------------------------
 - RFC 3161 (.tsr): SHA256SUMS.txt.tsr certifies SHA256SUMS.txt (SHA-256 bd59ef67e23cf23a4f5aea56e3caf6e78717a3cb241cad88fb5e9e35eb480012) at 2027-01-01 05:24:33 UTC via DigiCert (http://timestamp.digicert.com), status: VERIFIED.
-- OpenTimestamps (.ots): SHA256SUMS.txt.ots certifies SHA256SUMS.txt (SHA-256 bd59ef67e23cf23a4f5aea56e3caf6e78717a3cb241cad88fb5e9e35eb480012) — Pending Bitcoin confirmation — submitted 2027-01-01 05:24 UTC (calendars: https://alice.btc.calendar.opentimestamps.org, https://bob.btc.calendar.opentimestamps.org, https://btc.calendar.catallaxy.com, https://finney.calendar.eternitywall.com).
+- OpenTimestamps (.ots): SHA256SUMS.txt.ots certifies SHA256SUMS.txt (SHA-256 bd59ef67e23cf23a4f5aea56e3caf6e78717a3cb241cad88fb5e9e35eb480012) — Confirmed in Bitcoin block #982582 at 2027-01-01 05:46:38 UTC (block 000000000000000000014645cef3a410d38e5b101c2c8018a141fe860eb976ff).
 
 How Anyone Can Independently Verify This Proof
 ----------------------------------------------
 
 1. Check that the artifact files match the signed manifest:
-   (cd ../.. && sha256sum -c timestamps/lean_v1_full/SHA256SUMS.txt)
+   sha256sum -c SHA256SUMS.txt
 2. Verify the OpenTimestamps Bitcoin proof (no installation required):
    - Drag and drop SHA256SUMS.txt and SHA256SUMS.txt.ots onto https://opentimestamps.org
    - Or from the command line (opentimestamps-client):
